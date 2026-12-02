@@ -10,9 +10,11 @@ import { DragPreviewDialog } from './components/DragPreviewDialog';
 import { SplitDialog } from './components/SplitDialog';
 import { ToastStack } from './components/ToastStack';
 import { WelcomeOverlay } from './components/WelcomeOverlay';
+import { AlignmentWorkbench } from './components/AlignmentWorkbench';
 import { useProjectStore } from './state/useProjectStore';
 import { usePlayer } from './hooks/usePlayer';
 import { useLayouts } from './hooks/useLayouts';
+import { useAlignmentWorkbench } from './hooks/useAlignmentWorkbench';
 import { createSampleDoc, createEmptyDoc, SAMPLE_BLOB_KEY } from './core/sample';
 import { generatePatternVideo } from './core/testPattern';
 import { loadProjectDoc, loadMediaBlob, saveMediaBlob } from './storage/idb';
@@ -27,6 +29,9 @@ import {
 } from './core/cues';
 import { planDragBundle, assertPlanCommittable, type DragPlanBundle, type DragStrategy } from './core/drag';
 import { buildExportPackage, downloadPackage } from './core/exportPackage';
+import { buildAlignmentPackage } from './core/alignmentExport';
+import { createSampleAlignmentDoc } from './core/alignmentSample';
+import { planGroupShift, applyGroupShift } from './core/sync';
 import { computeLayouts } from './lib/layouts';
 import { visibleCueAt, sortCuesByStart } from './core/time';
 import type { DisplaySettings, MediaInfo, ProjectDoc } from './core/types';
@@ -34,6 +39,7 @@ import type { DisplaySettings, MediaInfo, ProjectDoc } from './core/types';
 export default function App() {
   const store = useProjectStore();
   const player = usePlayer();
+  const alignment = useAlignmentWorkbench();
   const { layouts, fontReady } = useLayouts(store.doc);
   const fontReadyRef = useRef(fontReady);
   fontReadyRef.current = fontReady;
@@ -46,6 +52,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [busyLabel, setBusyLabel] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [alignOpen, setAlignOpen] = useState(false);
 
   const [mediaUrl, setMediaUrl] = useState<string | null>(null);
   const mediaUrlRef = useRef<string | null>(null);
@@ -532,6 +539,39 @@ export default function App() {
     redo: () => store.redo(),
     setSelected: (id: string | null) => setSelectedId(id),
     openSplit: (id: string) => setSplitCueId(id),
+    // ---- 双语对齐台验证钩子 ----
+    alignment: {
+      open: () => setAlignOpen(true),
+      close: () => setAlignOpen(false),
+      isOpen: () => alignOpen,
+      getDoc: () => alignment.docRef.current,
+      loadSample: () => alignment.applyDoc(createSampleAlignmentDoc()),
+      importTrack: (side: Parameters<typeof alignment.importTrack>[0], track: Parameters<typeof alignment.importTrack>[1]) =>
+        alignment.importTrack(side, track),
+      solve: () => alignment.solve(),
+      setParams: (patch: Parameters<typeof alignment.changeParams>[0]) => alignment.changeParams(patch),
+      setMode: (mode: Parameters<typeof alignment.changeMode>[0]) => alignment.changeMode(mode),
+      confirm: (groupId: string) => alignment.confirm(groupId),
+      toggleLock: (groupId: string, locked: boolean) => alignment.toggleLock(groupId, locked),
+      review: (groupId: string) => alignment.review(groupId),
+      remove: (groupId: string) => alignment.remove(groupId),
+      editCue: (side: Parameters<typeof alignment.editCue>[0], cueId: string, patch: Parameters<typeof alignment.editCue>[2]) =>
+        alignment.editCue(side, cueId, patch),
+      shift: (groupId: string, deltaMs: number) => {
+        const d = alignment.docRef.current;
+        if (!d) return { ok: false, error: 'no doc' };
+        const plan = planGroupShift(d, groupId, deltaMs);
+        if (plan.rejected) return { ok: false, error: plan.reason };
+        alignment.applyDoc(applyGroupShift(d, plan));
+        return { ok: true, changes: plan.changes };
+      },
+      exportPackage: () => {
+        const d = alignment.docRef.current;
+        return d ? buildAlignmentPackage(d) : null;
+      },
+      issues: () => alignment.issues,
+      reset: () => void alignment.reset(),
+    },
   };
   // 每次渲染后把最新 API 对象挂到 window（方法闭包始终读到最新 ref/state）
   useEffect(() => {
@@ -562,6 +602,7 @@ export default function App() {
           onSave={() => void store.flushSave()}
           onExport={() => void handleExport()}
           onNewProject={handleNewProject}
+          onOpenAlignment={() => setAlignOpen(true)}
         />
       )}
 
@@ -682,6 +723,15 @@ export default function App() {
         <div className="boot-overlay" data-testid="boot-splash">
           <span className="spinner" /> 正在加载字幕工作台…
         </div>
+      )}
+
+      {alignOpen && (
+        <AlignmentWorkbench
+          workbench={alignment}
+          player={player}
+          onClose={() => setAlignOpen(false)}
+          onToast={store.toast}
+        />
       )}
     </div>
   );

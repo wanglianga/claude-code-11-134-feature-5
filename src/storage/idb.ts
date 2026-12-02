@@ -1,11 +1,13 @@
-/** IndexedDB 持久化：工程文档（含修订）与媒体 Blob。 */
+/** IndexedDB 持久化：工程文档（含修订）、双语对齐台文档与媒体 Blob。 */
 import type { ProjectDoc } from '../core/types';
+import type { AlignmentDoc } from '../core/alignmentTypes';
 
 const DB_NAME = 'subtitle-workbench';
 const DB_VERSION = 1;
 const STORE_KV = 'kv';
 const STORE_BLOB = 'blobs';
 const PROJECT_KEY = 'current-project';
+const ALIGNMENT_KEY = 'current-alignment';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -49,6 +51,21 @@ export async function loadProjectDoc(): Promise<ProjectDoc | null> {
 
 export async function clearProjectDoc(): Promise<void> {
   await tx(STORE_KV, 'readwrite', (s) => s.delete(PROJECT_KEY));
+}
+
+export async function saveAlignmentDoc(doc: AlignmentDoc): Promise<void> {
+  await tx(STORE_KV, 'readwrite', (s) => s.put({ key: ALIGNMENT_KEY, doc, savedAt: Date.now() }));
+}
+
+export async function loadAlignmentDoc(): Promise<AlignmentDoc | null> {
+  const rec = await tx<{ key: string; doc: AlignmentDoc } | undefined>(STORE_KV, 'readonly', (s) =>
+    s.get(ALIGNMENT_KEY) as IDBRequest<{ key: string; doc: AlignmentDoc } | undefined>,
+  );
+  return rec?.doc ?? null;
+}
+
+export async function clearAlignmentDoc(): Promise<void> {
+  await tx(STORE_KV, 'readwrite', (s) => s.delete(ALIGNMENT_KEY));
 }
 
 export async function saveMediaBlob(key: string, blob: Blob): Promise<void> {

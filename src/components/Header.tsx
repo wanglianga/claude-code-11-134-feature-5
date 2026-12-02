@@ -16,6 +16,7 @@ interface HeaderProps {
   onSave: () => void;
   onExport: () => void;
   onNewProject: () => void;
+  onOpenAlignment: () => void;
 }
 
 export function Header(props: HeaderProps) {
@@ -59,6 +60,9 @@ export function Header(props: HeaderProps) {
         </button>
         <button type="button" className="btn btn-ghost" data-testid="btn-sample" onClick={props.onLoadSample} disabled={props.busy}>
           🧪 规范示例
+        </button>
+        <button type="button" className="btn btn-secondary" data-testid="btn-alignment" onClick={props.onOpenAlignment} title="打开双语字幕对齐台">
+          🔗 双语对齐台
         </button>
         <span className="header-divider" />
         <button type="button" className="btn btn-icon" data-testid="btn-undo" onClick={props.onUndo} disabled={!props.canUndo} title="撤销 Ctrl+Z">
